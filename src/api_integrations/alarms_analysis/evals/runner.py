@@ -1,15 +1,78 @@
-import json
 from pathlib import Path
-from api_integrations.alarms_analysis.models import AlarmNoteAnalysis, AlarmNoteRequest
+from api_integrations.alarms_analysis.models import (
+    AlarmNoteRequest,
+    EvaluationCaseResult,
+    EvaluationStats,
+    GoldenCase,
+    AlarmAnalysisResult,
+)
+from api_integrations.alarms_analysis.analyzer import analyze_alarm_note
+import ollama, httpx, json
+from pydantic import ValidationError
 
 
 def evaluation_runner():
     ROOT = Path(__file__).resolve().parent
     file_path = ROOT / "alarm_cases.json"
+    source_data = parse_source_data(file_path)
+    cases = []
+    for data in source_data:
+        result = analyze_evaluation_case_result(data)
+        cases.append(result)
+    print(cases)
+
+
+def parse_source_data(path: str | Path) -> list[GoldenCase]:
+    file_path = Path(path)
     with open(file_path, "r", encoding="utf-8") as file:
         data_list = json.load(file)
-        for data in data_list:
-            note = data["note"]
-            del data["note"]
-            print(data)
-        return data_list
+        results = []
+        if data_list is not None:
+            for data in data_list:
+                result = GoldenCase.model_validate(data)
+                results.append(result)
+    return results
+
+
+def analyze_evaluation_case_result(data: GoldenCase) -> EvaluationCaseResult:
+    error_message = None
+    error_type = None
+    actual = None
+    try:
+        analysis = analyze_alarm_note(data.note)
+        actual = AlarmAnalysisResult(
+            category=analysis.category,
+            priority=analysis.priority,
+            requires_review=analysis.requires_review,
+        )
+    except ollama.ResponseError as e:
+        error_type = "model_error"
+        error_message = str(e) or "Ollama model error"
+    except httpx.TimeoutException as e:
+        error_type = "timeout"
+        error_message = str(e) or "Ollama request timed out"
+    except ValidationError as e:
+        if any(error["type"] == "json_invalid" for error in e.errors()):
+            error_type = "invalid_json"
+        else:
+            error_type = "invalid_schema"
+        error_message = str(e)
+    except ValueError as e:
+        error_type = "invalid_evidence"
+        error_message = str(e)
+    except ConnectionError as e:
+        error_type = "connection"
+        error_message = str(e)
+    return EvaluationCaseResult(
+        id=data.id,
+        expected=data.expected,
+        actual=actual,
+        error_type=error_type,
+        error_message=error_message,
+    )
+
+
+def evaluate_analysis_stats(
+    data_list: list[EvaluationCaseResult],
+) -> EvaluationStats | None:
+    pass
