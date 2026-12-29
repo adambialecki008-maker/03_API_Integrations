@@ -1,8 +1,16 @@
-from api_integrations.alarms_analysis.evals.runner import analyze_evaluation_case_result
 from unittest.mock import patch
 import httpx, ollama, pytest
 from pydantic import ValidationError
-from api_integrations.alarms_analysis.models import AlarmNoteAnalysis
+from api_integrations.alarms_analysis.evals.runner import (
+    analyze_evaluation_case_result,
+    evaluate_analysis_stats,
+)
+
+from api_integrations.alarms_analysis.models import (
+    AlarmNoteAnalysis,
+    AlarmAnalysisResult,
+    EvaluationCaseResult,
+)
 
 
 def test_analyze_evaluation_case_result(valid_analysis_result, valid_golden_case):
@@ -59,3 +67,83 @@ def test_analyze_evaluation_case_handles_errors(
         assert result.error_type == error_type
         assert result.error_message == error_message
         mock_analysis.assert_called_once_with(valid_golden_case.note)
+
+
+def test_evaluate_analysis_stats():
+    expected = AlarmAnalysisResult(
+        category="electrical",
+        priority="high",
+        requires_review=False,
+    )
+
+    cases = [
+        # Wszystkie pola poprawne
+        EvaluationCaseResult(
+            id="PLC_01",
+            expected=expected,
+            actual=expected,
+        ),
+        # Niepoprawna kategoria
+        EvaluationCaseResult(
+            id="PLC_02",
+            expected=expected,
+            actual=AlarmAnalysisResult(
+                category="mechanical",
+                priority="high",
+                requires_review=False,
+            ),
+        ),
+        # Timeout modelu
+        EvaluationCaseResult(
+            id="PLC_03",
+            expected=expected,
+            error_type="timeout",
+            error_message="Timeout reached",
+        ),
+    ]
+
+    stats = evaluate_analysis_stats(cases, "qwen3:4b-instruct")
+
+    assert stats is not None
+    assert stats.llm_model == "qwen3:4b-instruct"
+    assert stats.total_attempts == 3
+
+    assert stats.category_accuracy == pytest.approx(1 / 3)
+    assert stats.priority_accuracy == pytest.approx(2 / 3)
+    assert stats.requires_review_accuracy == pytest.approx(2 / 3)
+
+    assert stats.exact_match == 1
+    assert stats.failed_model == 1
+    assert stats.failed_evidence == 0
+    assert stats.results == cases
+
+
+def test_evaluate_analysis_stats_invalid_evidence():
+    expected = AlarmAnalysisResult(
+        category="electrical",
+        priority="high",
+        requires_review=False,
+    )
+
+    cases = [
+        EvaluationCaseResult(
+            id="PLC_01",
+            expected=expected,
+            error_type="invalid_evidence",
+            error_message="Invalid evidence",
+        )
+    ]
+
+    stats = evaluate_analysis_stats(cases, "qwen3:4b-instruct")
+
+    assert stats is not None
+    assert stats.failed_evidence == 1
+    assert stats.failed_model == 0
+    assert stats.exact_match == 0
+    assert stats.category_accuracy == 0.0
+
+
+def test_evaluate_analysis_stats_empty():
+    result = evaluate_analysis_stats([], "qwen3:4b-instruct")
+
+    assert result is None

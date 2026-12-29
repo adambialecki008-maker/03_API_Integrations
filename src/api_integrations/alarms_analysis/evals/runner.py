@@ -74,5 +74,46 @@ def analyze_evaluation_case_result(data: GoldenCase) -> EvaluationCaseResult:
 
 def evaluate_analysis_stats(
     data_list: list[EvaluationCaseResult],
+    llm_model: str,
 ) -> EvaluationStats | None:
-    pass
+    total_attempts = len(data_list)
+    if total_attempts == 0:
+        return None
+
+    correct_category = count_correct(data_list, "category")
+    correct_priority = count_correct(data_list, "priority")
+    correct_requires_review = count_correct(data_list, "requires_review")
+    exact_match = sum(
+        d.actual is not None and d.actual == d.expected for d in data_list
+    )
+    category_accuracy = correct_category / total_attempts
+    priority_accuracy = correct_priority / total_attempts
+    requires_review_accuracy = correct_requires_review / total_attempts
+    failed_evidence = sum(d.error_type == "invalid_evidence" for d in data_list)
+
+    failed_model = sum(
+        data.error_type is not None and data.error_type != "invalid_evidence"
+        for data in data_list
+    )
+    return EvaluationStats(
+        llm_model=llm_model,
+        category_accuracy=category_accuracy,
+        priority_accuracy=priority_accuracy,
+        requires_review_accuracy=requires_review_accuracy,
+        exact_match=exact_match,
+        results=data_list,
+        total_attempts=total_attempts,
+        failed_model=failed_model,
+        failed_evidence=failed_evidence,
+    )
+
+
+def count_correct(
+    data_list: list[EvaluationCaseResult],
+    field: str,
+) -> int:
+    return sum(
+        data.actual is not None
+        and getattr(data.actual, field) == getattr(data.expected, field)
+        for data in data_list
+    )
