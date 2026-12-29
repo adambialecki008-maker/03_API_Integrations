@@ -3,6 +3,7 @@ from api_integrations.alarms_analysis.models import (
     AlarmAnalysisResult,
     EvaluationStats,
     EvaluationCaseResult,
+    GoldenCase,
 )
 import pytest
 
@@ -48,4 +49,13 @@ def valid_evaluation_stats(valid_evaluation_case):
         total_attempts=1,
         failed_model=0,
         failed_evidence=0,
+    )
+
+
+@pytest.fixture
+def valid_golden_case(valid_analysis_result):
+    return GoldenCase(
+        id="PLC_01",
+        note="Conveyor stopped after motor overload protection tripped.",
+        expected=valid_analysis_result,
     )

@@ -2,6 +2,7 @@ from api_integrations.alarms_analysis.models import (
     AlarmAnalysisResult,
     EvaluationCaseResult,
     EvaluationStats,
+    GoldenCase,
 )
 from pydantic import ValidationError
 import pytest
@@ -34,8 +35,8 @@ def test_alarm_analysis_result_raises_on_invalid_requires_review(
         AlarmAnalysisResult.model_validate(raw_data)
 
 
-def test_alarm_analysis_result_raises_on_extra_field(valid_evaluation_case):
-    raw_data = valid_evaluation_case.model_dump()
+def test_alarm_analysis_result_raises_on_extra_field(valid_analysis_result):
+    raw_data = valid_analysis_result.model_dump()
     raw_data["error_messages"] = "test"
     with pytest.raises(ValidationError):
         AlarmAnalysisResult.model_validate(raw_data)
@@ -106,6 +107,16 @@ def test_evaluation_case_result_raises_when_actual_and_error_type_are_none(
     raw_data = valid_evaluation_case.model_dump()
     raw_data["actual"] = None
     raw_data["error_type"] = None
+    with pytest.raises(ValidationError):
+        EvaluationCaseResult.model_validate(raw_data)
+
+
+def test_evaluation_case_result_raises_when_actual_and_error_type_are_both_not_none(
+    valid_evaluation_case, valid_analysis_result
+):
+    raw_data = valid_evaluation_case.model_dump()
+    raw_data["actual"] = valid_analysis_result
+    raw_data["error_type"] = "timeout"
     with pytest.raises(ValidationError):
         EvaluationCaseResult.model_validate(raw_data)
 
@@ -188,3 +199,16 @@ def test_evaluation_stats_raises_on_exact_match_bigger_than_total_attempts(
 def test_evaluation_stats_succes(valid_evaluation_stats):
     raw_data = valid_evaluation_stats.model_dump()
     EvaluationStats.model_validate(raw_data)
+
+
+############## Golden Case #########################################
+def test_golden_case_success(valid_golden_case):
+    raw_data = valid_golden_case.model_dump()
+    result = GoldenCase.model_validate(raw_data)
+
+
+def test_golden_case_raises_on_missing_note(valid_golden_case):
+    raw_data = valid_golden_case.model_dump()
+    del raw_data["note"]
+    with pytest.raises(ValidationError):
+        GoldenCase.model_validate(raw_data)

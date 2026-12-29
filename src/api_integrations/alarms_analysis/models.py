@@ -33,6 +33,13 @@ class AlarmAnalysisResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class GoldenCase(BaseModel):
+    id: str = Field(min_length=1, pattern=r"\S", strict=True)
+    note: str = Field(min_length=1, pattern=r"\S", strict=True)
+    expected: AlarmAnalysisResult
+    model_config = ConfigDict(extra="forbid")
+
+
 class EvaluationCaseResult(BaseModel):
     id: str = Field(min_length=1, pattern=r"\S", strict=True)
     expected: AlarmAnalysisResult
